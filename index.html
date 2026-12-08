@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare Level 1, Level 2, and Level 3 DC fast charging times and costs across popular electric vehicles.">
+  <meta name="theme-color" content="#ff90e8">
+  <title>Volts & Minutes · EV Charging Time Calculator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="calculator.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">⚡</span> VOLTS & MINUTES</a>
+    <span class="header-note">L1, L2 & L3 charging math</span>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p class="eyebrow">THE L1 / L2 / L3 CHARGING TRADE-OFF</p>
+      <h1>How long to <em>top up?</em></h1>
+      <p class="lead">Compare Level 1 wall outlets, Level 2 home chargers, and Level 3 DC fast chargers across different EVs—including high-SoC taper.</p>
+    </section>
+
+    <div class="workspace">
+      <aside class="card trip-card">
+        <div class="section-title"><h2>Your EV & session</h2><span class="step">01 / INPUTS</span></div>
+        <form id="charge-form">
+          <label for="vehicle">Vehicle</label>
+          <div class="input-wrap">
+            <select id="vehicle" name="vehicle" aria-label="Select EV model"></select>
+          </div>
+
+          <label for="batteryKwh">Usable battery</label>
+          <div class="input-wrap"><input id="batteryKwh" name="batteryKwh" type="number" min="10" max="300" step="any" value="65" required><span>kWh</span></div>
+
+          <div class="field-row">
+            <div>
+              <label for="maxAcKw">Max AC</label>
+              <div class="input-wrap"><input id="maxAcKw" name="maxAcKw" type="number" min="1" max="50" step="any" value="11.5" required><span>kW</span></div>
+            </div>
+            <div>
+              <label for="maxDcKw">Peak DC</label>
+              <div class="input-wrap"><input id="maxDcKw" name="maxDcKw" type="number" min="10" max="500" step="any" value="55" required><span>kW</span></div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div>
+              <label for="startSoc">Start charge</label>
+              <div class="input-wrap"><input id="startSoc" name="startSoc" type="number" min="0" max="99" step="1" value="10" required><span>%</span></div>
+            </div>
+            <div>
+              <label for="targetSoc">Target charge</label>
+              <div class="input-wrap"><input id="targetSoc" name="targetSoc" type="number" min="1" max="100" step="1" value="60" required><span>%</span></div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div>
+              <label for="homeRate">Home rate</label>
+              <div class="input-wrap"><span class="prefix">$</span><input id="homeRate" name="homeRate" type="number" min="0" max="5" step="any" value="0.16" required><span>/kWh</span></div>
+            </div>
+            <div>
+              <label for="dcRate">DC fast rate</label>
+              <div class="input-wrap"><span class="prefix">$</span><input id="dcRate" name="dcRate" type="number" min="0" max="5" step="any" value="0.45" required><span>/kWh</span></div>
+            </div>
+          </div>
+
+          <label for="condition">Temperature / conditions</label>
+          <div class="input-wrap">
+            <select id="condition" name="condition" aria-label="Battery temperature conditions"></select>
+          </div>
+
+          <label for="baseline">Compare against</label>
+          <div class="input-wrap">
+            <select id="baseline" name="baseline" aria-label="Baseline charger"></select>
+          </div>
+
+          <p id="input-error" class="error" role="alert" hidden></p>
+          <button type="reset" class="text-button">↺ Reset to defaults</button>
+        </form>
+
+        <div class="baseline-box">
+          <p class="eyebrow">YOUR SESSION TARGET</p>
+          <div><strong id="session-kwh">—</strong><span id="session-soc">—</span></div>
+          <p id="baseline-detail">Calculating…</p>
+        </div>
+      </aside>
+
+      <section class="results-area" aria-label="Charger comparison">
+        <div class="card comparison-card">
+          <div class="section-title"><h2>Pick a charger tier</h2><span class="step">02 / COMPARE</span></div>
+          <div class="speed-heading">
+            <span>Charging on</span>
+            <strong id="selected-name">—</strong>
+            <span id="charger-tag" class="pill">—</span>
+          </div>
+          <div id="charger-buttons" class="speed-buttons" role="group" aria-label="Choose a charger to compare"></div>
+          <div class="metrics" aria-live="polite" aria-atomic="true">
+            <div><p>Estimated charge time</p><strong id="selected-duration">—</strong><span id="selected-power">—</span></div>
+            <div><p id="time-label">Time vs baseline</p><strong id="time-delta">—</strong><span id="selected-baseline-ref">—</span></div>
+            <div><p>Estimated session cost</p><strong id="selected-cost">—</strong><span id="selected-wall">—</span></div>
+          </div>
+          <p id="insight" class="insight">Adjust your EV or target state of charge to explore L1, L2, and L3 times.</p>
+        </div>
+
+        <div class="card chart-card">
+          <div class="section-title">
+            <div><h2>Charge time across L1, L2 & L3</h2><p class="muted">Minutes needed for your selected % window</p></div>
+            <span class="chart-key"><i></i> Charge time</span>
+          </div>
+          <div id="chart" class="chart"></div>
+          <p class="chart-caption">Select a charger button above or a row below to inspect its trade-off.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="card table-card">
+      <div class="section-title">
+        <div><h2>Every charger, side by side</h2><p class="muted">All differences are relative to <span id="table-baseline">Level 2 (240V / 32A)</span>.</p></div>
+        <button id="export" class="export-button" type="button">↓ Export CSV</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <caption class="sr-only">Charger level, rated power, vehicle-delivered average power, charge time, energy added, wall energy, estimated cost, and time difference vs baseline.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Charger</th>
+              <th scope="col">Rated kW</th>
+              <th scope="col">Avg kW <small>delivered</small></th>
+              <th scope="col">Charge time</th>
+              <th scope="col">Added <small>to battery</small></th>
+              <th scope="col">Wall energy <small>incl. losses</small></th>
+              <th scope="col">Est. cost</th>
+              <th scope="col">Time <small>vs baseline</small></th>
+            </tr>
+          </thead>
+          <tbody id="results-table"></tbody>
+        </table>
+      </div>
+      <p class="table-note">Negative time vs baseline means a faster charge. Power is capped by your vehicle's onboard AC charger or DC fast-charge curve.</p>
+    </section>
+
+    <details class="model-notes">
+      <summary>How the estimates work</summary>
+      <div>
+        <p>Energy added to the battery is <code>usable kWh × (target% − start%) ÷ 100</code>. The calculator integrates charging time in 0.5% SoC increments from start to target charge.</p>
+        <p><strong>L1 & L2 (AC):</strong> Power is capped at the lesser of the EVSE rating and the vehicle's onboard AC charger (<code>max AC kW</code>). Above 90% SoC, AC power tapers linearly down to 20% at 100% for cell balancing. Wall energy accounts for typical AC charging efficiency (85–92%).</p>
+        <p><strong>L3 (DC Fast):</strong> Power is capped at the lesser of the DC station rating (50 / 150 / 350 kW) and each vehicle's SoC-dependent charging curve (e.g., 800V flat vs. 400V peak-then-taper vs. Bolt EUV step-downs). Wall energy assumes ~93% DC efficiency in ideal conditions.</p>
+        <p><strong>Temperature &amp; conditions:</strong> Cold batteries throttle DC fast charging (up to 45% slower when freezing and unpreconditioned) and divert power to battery heating on AC. Extreme heat (&gt;95°F) also derates DC speed.</p>
+      </div>
+    </details>
+  </main>
+
+  <footer>
+    <span>VOLTS & MINUTES</span>
+    <p>Clear charging math for every outlet and fast charger.</p>
+    <span>All calculations stay in your browser.</span>
+  </footer>
+  <noscript><p class="noscript">Enable JavaScript to use the EV charging time calculator.</p></noscript>
+</body>
+</html>

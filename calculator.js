@@ -1,0 +1,258 @@
+/* Pure EV charging calculation module: usable in the browser and in Node tests. */
+(function (root) {
+  'use strict';
+
+  const VEHICLES = Object.freeze([
+    { id: 'bolt-euv', name: 'Chevrolet Bolt EUV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-euv' },
+    { id: 'model-3-lr', name: 'Tesla Model 3 Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
+    { id: 'model-y-lr', name: 'Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-lr' },
+    { id: 'ioniq-5', name: 'Hyundai Ioniq 5 / Kia EV6 LR', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
+    { id: 'mach-e', name: 'Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 150, dcCurve: 'mach-e' },
+    { id: 'rivian-r1', name: 'Rivian R1S / R1T Large', batteryKwh: 131, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
+    { id: 'leaf-plus', name: 'Nissan Leaf SV Plus', batteryKwh: 60, maxAcKw: 6.6, maxDcKw: 100, dcCurve: 'leaf-plus' },
+    { id: 'custom', name: 'Custom EV', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' }
+  ]);
+
+  const CHARGERS = Object.freeze([
+    { id: 'l1-12a', level: 'L1', shortLabel: 'L1 1.4', name: 'Level 1 (120V / 12A)', kw: 1.44, isDc: false, efficiency: 0.85 },
+    { id: 'l1-16a', level: 'L1', shortLabel: 'L1 1.9', name: 'Level 1 (120V / 16A)', kw: 1.92, isDc: false, efficiency: 0.87 },
+    { id: 'l2-16a', level: 'L2', shortLabel: 'L2 3.8', name: 'Level 2 (240V / 16A)', kw: 3.84, isDc: false, efficiency: 0.90 },
+    { id: 'l2-32a', level: 'L2', shortLabel: 'L2 7.7', name: 'Level 2 (240V / 32A)', kw: 7.68, isDc: false, efficiency: 0.91 },
+    { id: 'l2-48a', level: 'L2', shortLabel: 'L2 11.5', name: 'Level 2 (240V / 48A)', kw: 11.52, isDc: false, efficiency: 0.92 },
+    { id: 'l3-50', level: 'L3', shortLabel: 'L3 50', name: 'Level 3 DC (50 kW)', kw: 50, isDc: true, efficiency: 0.93 },
+    { id: 'l3-150', level: 'L3', shortLabel: 'L3 150', name: 'Level 3 DC (150 kW)', kw: 150, isDc: true, efficiency: 0.93 },
+    { id: 'l3-350', level: 'L3', shortLabel: 'L3 350', name: 'Level 3 DC (350 kW)', kw: 350, isDc: true, efficiency: 0.93 }
+  ]);
+
+  // Piecewise linear DC fast-charging power multiplier by state of charge (%) per EV.
+  const DC_CURVES = Object.freeze({
+    'bolt-euv': [
+      [0, 0.85], [10, 1.00], [50, 0.98], [55, 0.70], [68, 0.65], [72, 0.45], [80, 0.36], [90, 0.20], [100, 0.08]
+    ],
+    'model-3-lr': [
+      [0, 0.75], [8, 1.00], [18, 0.98], [30, 0.76], [50, 0.54], [70, 0.34], [80, 0.23], [90, 0.12], [100, 0.05]
+    ],
+    'model-y-lr': [
+      [0, 0.75], [8, 1.00], [18, 0.98], [30, 0.76], [50, 0.54], [70, 0.34], [80, 0.23], [90, 0.12], [100, 0.05]
+    ],
+    'ioniq-5': [
+      [0, 0.82], [10, 1.00], [50, 0.98], [60, 0.85], [75, 0.70], [80, 0.53], [90, 0.21], [100, 0.09]
+    ],
+    'mach-e': [
+      [0, 0.80], [10, 1.00], [25, 0.96], [35, 0.77], [55, 0.73], [70, 0.53], [80, 0.30], [83, 0.14], [90, 0.11], [100, 0.06]
+    ],
+    'rivian-r1': [
+      [0, 0.80], [10, 1.00], [40, 0.96], [55, 0.79], [70, 0.57], [80, 0.36], [90, 0.17], [100, 0.07]
+    ],
+    'leaf-plus': [
+      [0, 0.75], [10, 0.95], [25, 0.80], [45, 0.65], [65, 0.45], [80, 0.28], [90, 0.12], [100, 0.05]
+    ],
+    'moderate': [
+      [0, 0.80], [10, 1.00], [45, 0.92], [65, 0.65], [80, 0.38], [90, 0.20], [100, 0.08]
+    ]
+  });
+
+  // Ambient / battery thermal condition adjustments.
+  const CONDITIONS = Object.freeze([
+    { id: 'ideal', name: 'Ideal / Preconditioned (~70°F)', dcFactor: 1.00, acFactor: 1.00, acOverheadKw: 0.00, efficiencyDelta: 0.00 },
+    { id: 'cool', name: 'Cool (45°F / 7°C)', dcFactor: 0.82, acFactor: 0.96, acOverheadKw: 0.15, efficiencyDelta: -0.01 },
+    { id: 'cold', name: 'Freezing (<32°F, unpreconditioned)', dcFactor: 0.55, acFactor: 0.90, acOverheadKw: 0.45, efficiencyDelta: -0.03 },
+    { id: 'hot', name: 'Hot (>95°F / 35°C)', dcFactor: 0.80, acFactor: 0.95, acOverheadKw: 0.15, efficiencyDelta: -0.01 }
+  ]);
+
+  const DEFAULTS = Object.freeze({
+    vehicleId: 'bolt-euv',
+    batteryKwh: 65,
+    maxAcKw: 11.5,
+    maxDcKw: 55,
+    dcCurve: 'bolt-euv',
+    conditionId: 'ideal',
+    startSoc: 10,
+    targetSoc: 60,
+    homeRate: 0.16,
+    dcRate: 0.45,
+    baselineId: 'l2-32a'
+  });
+
+  function round(value, digits) {
+    const scale = 10 ** digits;
+    return Math.round((value + Number.EPSILON) * scale) / scale || 0;
+  }
+
+  function formatDuration(totalMinutes) {
+    const roundedMin = Math.round(totalMinutes);
+    const hours = Math.floor(roundedMin / 60);
+    const mins = roundedMin % 60;
+    if (hours === 0) return `${mins}m`;
+    return `${hours}h ${String(mins).padStart(2, '0')}m`;
+  }
+
+  function interpolateCurve(points, soc) {
+    if (soc <= points[0][0]) return points[0][1];
+    for (let i = 1; i < points.length; i++) {
+      const [x0, y0] = points[i - 1];
+      const [x1, y1] = points[i];
+      if (soc <= x1) {
+        const t = (soc - x0) / (x1 - x0);
+        return y0 + t * (y1 - y0);
+      }
+    }
+    return points[points.length - 1][1];
+  }
+
+  function acCurveFactor(soc) {
+    // AC charging holds full onboard-charger power until ~90% SoC, then tapers for cell balancing.
+    if (soc <= 90) return 1.0;
+    return Math.max(0.2, 1.0 - ((soc - 90) / 10) * 0.8);
+  }
+
+  function validate(inputs) {
+    const { batteryKwh, maxAcKw, maxDcKw, startSoc, targetSoc, homeRate, dcRate, baselineId, dcCurve, conditionId } = inputs;
+    if (!Number.isFinite(batteryKwh) || batteryKwh < 10 || batteryKwh > 300) {
+      throw new RangeError('Enter a usable battery capacity between 10 and 300 kWh.');
+    }
+    if (!Number.isFinite(maxAcKw) || maxAcKw < 1 || maxAcKw > 50) {
+      throw new RangeError('Enter a max AC onboard charger power between 1 and 50 kW.');
+    }
+    if (!Number.isFinite(maxDcKw) || maxDcKw < 10 || maxDcKw > 500) {
+      throw new RangeError('Enter a peak DC fast-charge power between 10 and 500 kW.');
+    }
+    if (!Number.isFinite(startSoc) || startSoc < 0 || startSoc > 99) {
+      throw new RangeError('Enter a start charge between 0% and 99%.');
+    }
+    if (!Number.isFinite(targetSoc) || targetSoc < 1 || targetSoc > 100 || targetSoc <= startSoc) {
+      throw new RangeError('Target charge must be greater than start charge (up to 100%).');
+    }
+    if (!Number.isFinite(homeRate) || homeRate < 0 || homeRate > 5) {
+      throw new RangeError('Enter a home electricity rate between $0 and $5.00/kWh.');
+    }
+    if (!Number.isFinite(dcRate) || dcRate < 0 || dcRate > 5) {
+      throw new RangeError('Enter a DC fast-charging rate between $0 and $5.00/kWh.');
+    }
+    if (!CHARGERS.some(c => c.id === baselineId)) {
+      throw new RangeError('Select a valid baseline charger.');
+    }
+    if (!DC_CURVES[dcCurve]) {
+      throw new RangeError('Select a valid DC charging curve profile.');
+    }
+    if (!CONDITIONS.some(c => c.id === conditionId)) {
+      throw new RangeError('Select a valid temperature condition.');
+    }
+  }
+
+  function integrateChargeMinutes(charger, inputs, condition) {
+    const { batteryKwh, maxAcKw, maxDcKw, dcCurve, startSoc, targetSoc } = inputs;
+    const curvePoints = DC_CURVES[dcCurve];
+    const stepSoc = 0.5;
+    let totalHours = 0;
+
+    for (let soc = startSoc; soc < targetSoc - 1e-9; soc += stepSoc) {
+      const span = Math.min(stepSoc, targetSoc - soc);
+      const midSoc = soc + span / 2;
+      const chunkKwh = batteryKwh * (span / 100);
+      let powerKw;
+      if (charger.isDc) {
+        const vehicleAllowedKw = maxDcKw * interpolateCurve(curvePoints, midSoc) * condition.dcFactor;
+        powerKw = Math.min(charger.kw, vehicleAllowedKw);
+      } else {
+        const vehicleAllowedKw = maxAcKw * acCurveFactor(midSoc);
+        const rawAcKw = Math.min(charger.kw, vehicleAllowedKw) * condition.acFactor;
+        powerKw = Math.max(0.6, rawAcKw - condition.acOverheadKw);
+      }
+      totalHours += chunkKwh / Math.max(powerKw, 0.5);
+    }
+
+    return totalHours * 60;
+  }
+
+  function calculate(options = {}) {
+    const preset = options.vehicleId
+      ? VEHICLES.find(v => v.id === options.vehicleId)
+      : null;
+    const inputs = {
+      ...DEFAULTS,
+      ...(preset ? {
+        batteryKwh: preset.batteryKwh,
+        maxAcKw: preset.maxAcKw,
+        maxDcKw: preset.maxDcKw,
+        dcCurve: preset.dcCurve
+      } : {}),
+      ...options
+    };
+    validate(inputs);
+
+    const condition = CONDITIONS.find(c => c.id === inputs.conditionId);
+    const energyAddedKwh = inputs.batteryKwh * ((inputs.targetSoc - inputs.startSoc) / 100);
+
+    const rawRows = CHARGERS.map(charger => {
+      const minutes = integrateChargeMinutes(charger, inputs, condition);
+      const avgPowerKw = energyAddedKwh / (minutes / 60);
+      const eff = Math.max(0.7, charger.efficiency + condition.efficiencyDelta);
+      const wallKwh = energyAddedKwh / eff;
+      const rate = charger.isDc ? inputs.dcRate : inputs.homeRate;
+      const cost = wallKwh * rate;
+      const vehicleCapped = charger.isDc
+        ? charger.kw > inputs.maxDcKw * condition.dcFactor
+        : charger.kw > inputs.maxAcKw;
+
+      return {
+        id: charger.id,
+        level: charger.level,
+        shortLabel: charger.shortLabel,
+        name: charger.name,
+        chargerKw: charger.kw,
+        isDc: charger.isDc,
+        vehicleCapped,
+        avgPowerKw: round(avgPowerKw, 1),
+        minutes: round(minutes, 1),
+        duration: formatDuration(minutes),
+        energyAddedKwh: round(energyAddedKwh, 2),
+        wallKwh: round(wallKwh, 2),
+        cost: round(cost, 2)
+      };
+    });
+
+    const base = rawRows.find(r => r.id === inputs.baselineId);
+    return rawRows.map(row => ({
+      ...row,
+      timeDeltaMinutes: round(row.minutes - base.minutes, 1),
+      costDelta: round(row.cost - base.cost, 2)
+    }));
+  }
+
+  function toCsv(rows) {
+    const header = [
+      'Level', 'Charger', 'Charger Power (kW)', 'Avg Power Delivered (kW)',
+      'Charge Time (formatted)', 'Charge Time (min)', 'Energy Added (kWh)',
+      'Wall Energy Drawn (kWh)', 'Est. Cost ($)', 'Time vs Baseline (min)', 'Cost vs Baseline ($)'
+    ];
+    const lines = rows.map(r => [
+      r.level,
+      `"${r.name}"`,
+      r.chargerKw.toFixed(2),
+      r.avgPowerKw.toFixed(1),
+      r.duration,
+      r.minutes.toFixed(1),
+      r.energyAddedKwh.toFixed(2),
+      r.wallKwh.toFixed(2),
+      r.cost.toFixed(2),
+      r.timeDeltaMinutes.toFixed(1),
+      r.costDelta.toFixed(2)
+    ].join(','));
+    return [header.join(','), ...lines].join('\r\n') + '\r\n';
+  }
+
+  const api = Object.freeze({
+    VEHICLES,
+    CHARGERS,
+    DC_CURVES,
+    CONDITIONS,
+    DEFAULTS,
+    formatDuration,
+    calculate,
+    toCsv
+  });
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.EvChargeCalculator = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,236 @@
+'use strict';
+(() => {
+  const { VEHICLES, CHARGERS, CONDITIONS, DEFAULTS, formatDuration, calculate, toCsv } = window.EvChargeCalculator;
+  const $ = id => document.getElementById(id);
+  const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+  const number = (value, digits = 1) => new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(value);
+
+  let selectedChargerId = 'l3-150';
+  let baselineId = DEFAULTS.baselineId;
+  let activeDcCurve = DEFAULTS.dcCurve;
+  let rows = [];
+  let valid = false;
+
+  VEHICLES.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.id;
+    opt.textContent = v.name;
+    if (v.id === DEFAULTS.vehicleId) opt.selected = true;
+    $('vehicle').append(opt);
+  });
+
+  CHARGERS.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    if (c.id === DEFAULTS.baselineId) opt.selected = true;
+    $('baseline').append(opt);
+  });
+
+  CONDITIONS.forEach(cond => {
+    const opt = document.createElement('option');
+    opt.value = cond.id;
+    opt.textContent = cond.name;
+    if (cond.id === DEFAULTS.conditionId) opt.selected = true;
+    $('condition').append(opt);
+  });
+
+  const chargerButtons = CHARGERS.map(c => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'speed-button';
+    button.innerHTML = `${c.level}<small>${c.kw >= 10 ? Math.round(c.kw) : c.kw.toFixed(1)} kW</small>`;
+    button.setAttribute('aria-label', `Compare ${c.name}`);
+    button.addEventListener('click', () => { selectedChargerId = c.id; render(); });
+    $('charger-buttons').append(button);
+    return button;
+  });
+
+  function drawChart() {
+    const width = 680, height = 220;
+    const left = 52, right = 18, top = 28, bottom = 42;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+    const maxMinutes = Math.max(...rows.map(r => r.minutes), 1);
+    const barSlot = plotWidth / rows.length;
+    const barWidth = Math.min(44, barSlot * 0.62);
+
+    const grid = Array.from({ length: 4 }, (_, index) => {
+      const mins = (maxMinutes * index) / 3;
+      const yPos = top + plotHeight - (mins / maxMinutes) * plotHeight;
+      const label = mins >= 120 ? `${Math.round(mins / 60)}h` : `${Math.round(mins)}m`;
+      return `<line x1="${left}" y1="${yPos}" x2="${width - right}" y2="${yPos}" stroke="#000" stroke-opacity="0.18" stroke-dasharray="4 4"/><text x="${left - 8}" y="${yPos + 4}" text-anchor="end">${label}</text>`;
+    }).join('');
+
+    const bars = rows.map((row, idx) => {
+      const cx = left + idx * barSlot + barSlot / 2;
+      const barH = Math.max(6, (row.minutes / maxMinutes) * plotHeight);
+      const yPos = top + plotHeight - barH;
+      const isSelected = row.id === selectedChargerId;
+      const isBaseline = row.id === baselineId;
+      const fill = isSelected ? '#ff90e8' : isBaseline ? '#ffc900' : '#90e8ff';
+      const labelClass = isSelected ? 'point-label' : '';
+      return `
+        <g class="chart-bar" data-id="${row.id}" style="cursor:pointer">
+          <rect x="${cx - barWidth / 2 + 3}" y="${yPos + 3}" width="${barWidth}" height="${barH}" rx="4" fill="#000"/>
+          <rect x="${cx - barWidth / 2}" y="${yPos}" width="${barWidth}" height="${barH}" rx="4" fill="${fill}" stroke="#000" stroke-width="2"/>
+          <text class="${labelClass}" x="${cx}" y="${yPos - 8}" text-anchor="middle">${row.duration}</text>
+          <text x="${cx}" y="${height - 22}" text-anchor="middle">${row.level}</text>
+          <text x="${cx}" y="${height - 9}" text-anchor="middle" style="font-size:9px">${row.chargerKw >= 10 ? Math.round(row.chargerKw) : row.chargerKw.toFixed(1)} kW</text>
+        </g>`;
+    }).join('');
+
+    const selected = rows.find(r => r.id === selectedChargerId);
+    $('chart').innerHTML = `
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="chart-title chart-desc">
+        <title id="chart-title">Estimated charging time by charger tier</title>
+        <desc id="chart-desc">${selected.name} takes ${selected.duration} (${selected.minutes} minutes).</desc>
+        ${grid}
+        ${bars}
+      </svg>`;
+  }
+
+  function render() {
+    if (!valid) return;
+    const selected = rows.find(r => r.id === selectedChargerId);
+    const baseline = rows.find(r => r.id === baselineId);
+
+    $('session-kwh').textContent = `+${number(selected.energyAddedKwh, 1)} kWh`;
+    $('session-soc').textContent = `${$('startSoc').value}% → ${$('targetSoc').value}%`;
+    $('baseline-detail').textContent = `Baseline (${baseline.shortLabel} kW): ${baseline.duration} · ${money(baseline.cost)}`;
+
+    $('selected-name').textContent = selected.name;
+    const capNote = selected.vehicleCapped ? 'Vehicle-capped' : 'Full charger rate';
+    $('charger-tag').textContent = selected.id === baselineId ? 'Your baseline' : `${selected.level} · ${capNote}`;
+
+    chargerButtons.forEach((btn, idx) => {
+      btn.setAttribute('aria-pressed', String(CHARGERS[idx].id === selectedChargerId));
+    });
+
+    $('selected-duration').textContent = selected.duration;
+    $('selected-power').textContent = `${selected.avgPowerKw.toFixed(1)} kW avg delivered`;
+
+    const faster = selected.timeDeltaMinutes < 0;
+    const slower = selected.timeDeltaMinutes > 0;
+    $('time-label').textContent = faster ? 'Time saved vs baseline' : slower ? 'Extra time vs baseline' : 'Time vs baseline';
+    $('time-delta').textContent = selected.timeDeltaMinutes === 0 ? '0m' : formatDuration(Math.abs(selected.timeDeltaMinutes));
+    $('time-delta').className = faster ? 'positive' : slower ? 'negative' : '';
+    $('selected-baseline-ref').textContent = `vs ${baseline.shortLabel} kW (${baseline.duration})`;
+
+    $('selected-cost').textContent = money(selected.cost);
+    $('selected-wall').textContent = `${selected.wallKwh.toFixed(1)} kWh from wall`;
+
+    $('insight').textContent = faster
+      ? `${selected.name} finishes ${formatDuration(-selected.timeDeltaMinutes)} faster than ${baseline.name} and costs ${money(selected.cost)} (${selected.costDelta >= 0 ? '+' : '−'}${money(Math.abs(selected.costDelta))}).`
+      : slower
+      ? `${selected.name} takes ${formatDuration(selected.timeDeltaMinutes)} longer than ${baseline.name} and costs ${money(selected.cost)}.`
+      : `This is your baseline: ${selected.duration} to add ${number(selected.energyAddedKwh, 1)} kWh at an estimated ${money(selected.cost)}.`;
+
+    $('table-baseline').textContent = baseline.name;
+    $('results-table').innerHTML = rows.map(row => `
+      <tr class="${row.id === selectedChargerId ? 'selected' : ''}">
+        <td>
+          <span class="level-pill ${row.isDc ? 'l3' : ''}">${row.level}</span>
+          <button class="row-speed" type="button" data-id="${row.id}" aria-label="Compare ${row.name}" aria-pressed="${row.id === selectedChargerId}">${row.name}</button>
+          ${row.id === baselineId ? '<span class="row-tag">BASE</span>' : ''}
+        </td>
+        <td>${row.chargerKw >= 10 ? row.chargerKw.toFixed(0) : row.chargerKw.toFixed(2)} kW</td>
+        <td>${row.avgPowerKw.toFixed(1)} kW${row.vehicleCapped ? ' *' : ''}</td>
+        <td><strong>${row.duration}</strong></td>
+        <td>${row.energyAddedKwh.toFixed(1)} kWh</td>
+        <td>${row.wallKwh.toFixed(1)} kWh</td>
+        <td>${money(row.cost)}</td>
+        <td class="${row.timeDeltaMinutes < 0 ? 'positive' : row.timeDeltaMinutes > 0 ? 'negative' : ''}">${row.timeDeltaMinutes === 0 ? '—' : `${row.timeDeltaMinutes > 0 ? '+' : '−'}${formatDuration(Math.abs(row.timeDeltaMinutes))}`}</td>
+      </tr>
+    `).join('');
+
+    drawChart();
+  }
+
+  function update() {
+    try {
+      baselineId = $('baseline').value;
+      rows = calculate({
+        batteryKwh: $('batteryKwh').valueAsNumber,
+        maxAcKw: $('maxAcKw').valueAsNumber,
+        maxDcKw: $('maxDcKw').valueAsNumber,
+        dcCurve: activeDcCurve,
+        conditionId: $('condition').value,
+        startSoc: $('startSoc').valueAsNumber,
+        targetSoc: $('targetSoc').valueAsNumber,
+        homeRate: $('homeRate').valueAsNumber,
+        dcRate: $('dcRate').valueAsNumber,
+        baselineId
+      });
+      valid = true;
+      $('input-error').hidden = true;
+      $('export').disabled = false;
+      render();
+    } catch (err) {
+      valid = false;
+      $('input-error').textContent = err.message;
+      $('input-error').hidden = false;
+      $('export').disabled = true;
+    }
+  }
+
+  $('vehicle').addEventListener('change', () => {
+    const preset = VEHICLES.find(v => v.id === $('vehicle').value);
+    if (preset && preset.id !== 'custom') {
+      $('batteryKwh').value = preset.batteryKwh;
+      $('maxAcKw').value = preset.maxAcKw;
+      $('maxDcKw').value = preset.maxDcKw;
+      activeDcCurve = preset.dcCurve;
+    }
+    update();
+  });
+
+  ['batteryKwh', 'maxAcKw', 'maxDcKw'].forEach(id => {
+    $(id).addEventListener('input', () => {
+      $('vehicle').value = 'custom';
+      update();
+    });
+  });
+
+  ['startSoc', 'targetSoc', 'homeRate', 'dcRate', 'baseline', 'condition'].forEach(id => {
+    $(id).addEventListener('input', update);
+    $(id).addEventListener('change', update);
+  });
+
+  $('charge-form').addEventListener('reset', () => {
+    requestAnimationFrame(() => {
+      activeDcCurve = DEFAULTS.dcCurve;
+      selectedChargerId = 'l3-150';
+      update();
+    });
+  });
+
+  $('results-table').addEventListener('click', e => {
+    const btn = e.target.closest('.row-speed');
+    if (btn) {
+      selectedChargerId = btn.dataset.id;
+      render();
+    }
+  });
+
+  $('chart').addEventListener('click', e => {
+    const bar = e.target.closest('.chart-bar');
+    if (bar) {
+      selectedChargerId = bar.dataset.id;
+      render();
+    }
+  });
+
+  $('export').addEventListener('click', () => {
+    if (!valid) return;
+    const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ev-charging-times.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  update();
+})();
