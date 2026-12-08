@@ -118,6 +118,25 @@
           <div id="chart" class="chart"></div>
           <p class="chart-caption">Select a charger button above or a row below to inspect its trade-off.</p>
         </div>
+
+        <div class="card chart-card">
+          <div class="section-title">
+            <div><h2>Charge curve &amp; energy over time</h2><p class="muted" id="curve-subtitle">Power (kW) and energy added (kWh) vs. elapsed minutes</p></div>
+            <div class="curve-keys">
+              <span class="chart-key"><i></i> Energy (kWh)</span>
+              <span class="chart-key key-power"><i></i> Power (kW)</span>
+            </div>
+          </div>
+          <div id="curve-chart" class="chart"></div>
+          <div class="scrubber">
+            <div class="scrubber-top">
+              <label for="time-scrub">Inspect at elapsed time:</label>
+              <strong id="scrub-readout">—</strong>
+            </div>
+            <input id="time-scrub" type="range" min="0" max="100" step="0.5" value="50" aria-label="Inspect elapsed charging time">
+            <div id="milestones" class="milestones"></div>
+          </div>
+        </div>
       </section>
     </div>
 

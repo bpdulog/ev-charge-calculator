@@ -1,14 +1,19 @@
 'use strict';
 (() => {
-  const { VEHICLES, CHARGERS, CONDITIONS, DEFAULTS, formatDuration, calculate, toCsv } = window.EvChargeCalculator;
+  const {
+    VEHICLES, CHARGERS, CONDITIONS, DEFAULTS,
+    formatDuration, calculate, simulateSession, interpolateSessionAt, toCsv
+  } = window.EvChargeCalculator;
   const $ = id => document.getElementById(id);
   const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
   const number = (value, digits = 1) => new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(value);
 
-  let selectedChargerId = 'l3-150';
+  let selectedChargerId = 'l3-50';
   let baselineId = DEFAULTS.baselineId;
   let activeDcCurve = DEFAULTS.dcCurve;
   let rows = [];
+  let session = null;
+  let scrubMinute = null;
   let valid = false;
 
   VEHICLES.forEach(v => {
@@ -41,10 +46,29 @@
     button.className = 'speed-button';
     button.innerHTML = `${c.level}<small>${c.kw >= 10 ? Math.round(c.kw) : c.kw.toFixed(1)} kW</small>`;
     button.setAttribute('aria-label', `Compare ${c.name}`);
-    button.addEventListener('click', () => { selectedChargerId = c.id; render(); });
+    button.addEventListener('click', () => {
+      selectedChargerId = c.id;
+      scrubMinute = null;
+      refreshSessionAndRender();
+    });
     $('charger-buttons').append(button);
     return button;
   });
+
+  function currentInputs() {
+    return {
+      batteryKwh: $('batteryKwh').valueAsNumber,
+      maxAcKw: $('maxAcKw').valueAsNumber,
+      maxDcKw: $('maxDcKw').valueAsNumber,
+      dcCurve: activeDcCurve,
+      conditionId: $('condition').value,
+      startSoc: $('startSoc').valueAsNumber,
+      targetSoc: $('targetSoc').valueAsNumber,
+      homeRate: $('homeRate').valueAsNumber,
+      dcRate: $('dcRate').valueAsNumber,
+      baselineId
+    };
+  }
 
   function drawChart() {
     const width = 680, height = 220;
@@ -90,6 +114,75 @@
       </svg>`;
   }
 
+  function drawCurveChart() {
+    if (!session || !session.points.length) return;
+    const { points, totalMinutes, totalEnergyKwh, charger } = session;
+    const width = 680, height = 220;
+    const left = 52, right = 52, top = 22, bottom = 36;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+    const maxMin = Math.max(totalMinutes, 1);
+    const maxKwh = Math.max(totalEnergyKwh, 1);
+    const maxKw = Math.max(...points.map(p => p.powerKw), 1) * 1.1;
+
+    const x = min => left + (min / maxMin) * plotWidth;
+    const yKwh = kwh => top + plotHeight - (kwh / maxKwh) * plotHeight;
+    const yKw = kw => top + plotHeight - (kw / maxKw) * plotHeight;
+
+    const grid = Array.from({ length: 4 }, (_, i) => {
+      const frac = i / 3;
+      const yPos = top + plotHeight - frac * plotHeight;
+      const kwhLabel = `${number(maxKwh * frac, 0)} kWh`;
+      const kwLabel = `${number(maxKw * frac, 0)} kW`;
+      return `
+        <line x1="${left}" y1="${yPos}" x2="${width - right}" y2="${yPos}" stroke="#000" stroke-opacity="0.16" stroke-dasharray="4 4"/>
+        <text x="${left - 8}" y="${yPos + 4}" text-anchor="end">${kwhLabel}</text>
+        <text x="${width - right + 8}" y="${yPos + 4}" text-anchor="start">${kwLabel}</text>`;
+    }).join('');
+
+    const xTicks = Array.from({ length: 5 }, (_, i) => {
+      const m = (maxMin * i) / 4;
+      return `<text x="${x(m)}" y="${height - 12}" text-anchor="middle">${formatDuration(m)}</text>`;
+    }).join('');
+
+    const energyPoly = points.map(p => `${x(p.minute).toFixed(1)},${yKwh(p.energyAddedKwh).toFixed(1)}`).join(' ');
+    const powerPoly = points.map(p => `${x(p.minute).toFixed(1)},${yKw(p.powerKw).toFixed(1)}`).join(' ');
+    const areaPoly = `${left},${top + plotHeight} ${energyPoly} ${x(points[points.length - 1].minute).toFixed(1)},${top + plotHeight}`;
+
+    const activeMin = scrubMinute == null ? totalMinutes / 2 : Math.min(Math.max(scrubMinute, 0), totalMinutes);
+    const pt = interpolateSessionAt(points, activeMin);
+    const cx = x(pt.minute);
+    const cyEnergy = yKwh(pt.energyAddedKwh);
+    const cyPower = yKw(pt.powerKw);
+
+    $('curve-subtitle').textContent = `${charger.name} · ${formatDuration(totalMinutes)} total (+${totalEnergyKwh.toFixed(1)} kWh)`;
+    $('curve-chart').innerHTML = `
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Charging power and energy added over time">
+        ${grid}
+        <polygon points="${areaPoly}" fill="#ff90e8" fill-opacity="0.35"/>
+        <polyline points="${energyPoly}" fill="none" stroke="#ff90e8" stroke-width="4" stroke-linejoin="round"/>
+        <polyline points="${energyPoly}" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/>
+        <polyline points="${powerPoly}" fill="none" stroke="#000" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round"/>
+        <line x1="${cx}" y1="${top}" x2="${cx}" y2="${top + plotHeight}" stroke="#000" stroke-width="2"/>
+        <circle cx="${cx}" cy="${cyEnergy}" r="5.5" fill="#ff90e8" stroke="#000" stroke-width="2"/>
+        <circle cx="${cx}" cy="${cyPower}" r="5" fill="#d8f865" stroke="#000" stroke-width="2"/>
+        ${xTicks}
+      </svg>`;
+
+    $('scrub-readout').textContent = `${formatDuration(pt.minute)} → +${pt.energyAddedKwh.toFixed(1)} kWh (${pt.soc.toFixed(0)}% SoC · ${pt.powerKw.toFixed(1)} kW)`;
+  }
+
+  function renderMilestones() {
+    if (!session) return;
+    const { points, totalMinutes } = session;
+    const fractions = [0.25, 0.5, 0.75, 1.0];
+    $('milestones').innerHTML = fractions.map(f => {
+      const m = totalMinutes * f;
+      const pt = interpolateSessionAt(points, m);
+      return `<button type="button" class="milestone-btn" data-minute="${pt.minute}">${formatDuration(pt.minute)}: +${pt.energyAddedKwh.toFixed(1)} kWh (${pt.soc.toFixed(0)}%)</button>`;
+    }).join('');
+  }
+
   function render() {
     if (!valid) return;
     const selected = rows.find(r => r.id === selectedChargerId);
@@ -100,8 +193,12 @@
     $('baseline-detail').textContent = `Baseline (${baseline.shortLabel} kW): ${baseline.duration} · ${money(baseline.cost)}`;
 
     $('selected-name').textContent = selected.name;
-    const capNote = selected.vehicleCapped ? 'Vehicle-capped' : 'Full charger rate';
-    $('charger-tag').textContent = selected.id === baselineId ? 'Your baseline' : `${selected.level} · ${capNote}`;
+    const capLabel = selected.isDc
+      ? `Vehicle-capped (${$('maxDcKw').value} kW peak)`
+      : `Vehicle-capped (${$('maxAcKw').value} kW AC)`;
+    $('charger-tag').textContent = selected.id === baselineId
+      ? 'Your baseline'
+      : selected.vehicleCapped ? `${selected.level} · ${capLabel}` : `${selected.level} · Full charger rate`;
 
     chargerButtons.forEach((btn, idx) => {
       btn.setAttribute('aria-pressed', String(CHARGERS[idx].id === selectedChargerId));
@@ -145,27 +242,31 @@
     `).join('');
 
     drawChart();
+    drawCurveChart();
+  }
+
+  function refreshSessionAndRender() {
+    if (!valid) return;
+    session = simulateSession(currentInputs(), selectedChargerId);
+    const slider = $('time-scrub');
+    slider.max = String(session.totalMinutes);
+    if (scrubMinute == null || scrubMinute > session.totalMinutes) {
+      scrubMinute = Math.round(session.totalMinutes * 0.5 * 2) / 2;
+    }
+    slider.value = String(scrubMinute);
+    renderMilestones();
+    render();
   }
 
   function update() {
     try {
       baselineId = $('baseline').value;
-      rows = calculate({
-        batteryKwh: $('batteryKwh').valueAsNumber,
-        maxAcKw: $('maxAcKw').valueAsNumber,
-        maxDcKw: $('maxDcKw').valueAsNumber,
-        dcCurve: activeDcCurve,
-        conditionId: $('condition').value,
-        startSoc: $('startSoc').valueAsNumber,
-        targetSoc: $('targetSoc').valueAsNumber,
-        homeRate: $('homeRate').valueAsNumber,
-        dcRate: $('dcRate').valueAsNumber,
-        baselineId
-      });
+      const inputs = currentInputs();
+      rows = calculate(inputs);
       valid = true;
       $('input-error').hidden = true;
       $('export').disabled = false;
-      render();
+      refreshSessionAndRender();
     } catch (err) {
       valid = false;
       $('input-error').textContent = err.message;
@@ -181,6 +282,10 @@
       $('maxAcKw').value = preset.maxAcKw;
       $('maxDcKw').value = preset.maxDcKw;
       activeDcCurve = preset.dcCurve;
+      if (selectedChargerId.startsWith('l3-')) {
+        selectedChargerId = preset.maxDcKw <= 60 ? 'l3-50' : 'l3-150';
+      }
+      scrubMinute = null;
     }
     update();
   });
@@ -197,10 +302,24 @@
     $(id).addEventListener('change', update);
   });
 
+  $('time-scrub').addEventListener('input', e => {
+    scrubMinute = Number(e.target.value);
+    drawCurveChart();
+  });
+
+  $('milestones').addEventListener('click', e => {
+    const btn = e.target.closest('.milestone-btn');
+    if (!btn) return;
+    scrubMinute = Number(btn.dataset.minute);
+    $('time-scrub').value = String(scrubMinute);
+    drawCurveChart();
+  });
+
   $('charge-form').addEventListener('reset', () => {
     requestAnimationFrame(() => {
       activeDcCurve = DEFAULTS.dcCurve;
-      selectedChargerId = 'l3-150';
+      selectedChargerId = 'l3-50';
+      scrubMinute = null;
       update();
     });
   });
@@ -209,7 +328,8 @@
     const btn = e.target.closest('.row-speed');
     if (btn) {
       selectedChargerId = btn.dataset.id;
-      render();
+      scrubMinute = null;
+      refreshSessionAndRender();
     }
   });
 
@@ -217,7 +337,8 @@
     const bar = e.target.closest('.chart-bar');
     if (bar) {
       selectedChargerId = bar.dataset.id;
-      render();
+      scrubMinute = null;
+      refreshSessionAndRender();
     }
   });
 

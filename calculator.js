@@ -3,13 +3,17 @@
   'use strict';
 
   const VEHICLES = Object.freeze([
-    { id: 'bolt-euv', name: 'Chevrolet Bolt EUV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-euv' },
-    { id: 'model-3-lr', name: 'Tesla Model 3 Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
-    { id: 'model-y-lr', name: 'Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-lr' },
-    { id: 'ioniq-5', name: 'Hyundai Ioniq 5 / Kia EV6 LR', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
-    { id: 'mach-e', name: 'Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 150, dcCurve: 'mach-e' },
-    { id: 'rivian-r1', name: 'Rivian R1S / R1T Large', batteryKwh: 131, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
-    { id: 'leaf-plus', name: 'Nissan Leaf SV Plus', batteryKwh: 60, maxAcKw: 6.6, maxDcKw: 100, dcCurve: 'leaf-plus' },
+    { id: 'bolt-euv-2023', name: '2022–2023 Chevrolet Bolt EUV / EV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-2023' },
+    { id: 'bolt-2027', name: '2027 Chevrolet Bolt (LFP)', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'bolt-2027' },
+    { id: 'model-3-lr-2023', name: '2021–2023 Tesla Model 3 Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
+    { id: 'model-3-lr-2025', name: '2024–2026 Tesla Model 3 Long Range', batteryKwh: 79, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
+    { id: 'model-y-lr', name: '2021–2026 Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-lr' },
+    { id: 'ioniq-5-2024', name: '2022–2024 Hyundai Ioniq 5 / EV6 LR', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
+    { id: 'ioniq-5-2025', name: '2025–2026 Hyundai Ioniq 5 LR (84 kWh)', batteryKwh: 84, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5' },
+    { id: 'mach-e', name: '2022–2025 Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 150, dcCurve: 'mach-e' },
+    { id: 'rivian-r1-gen1', name: '2022–2024 Rivian R1S / R1T Large', batteryKwh: 131, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
+    { id: 'rivian-r1-gen2', name: '2025–2026 Rivian R1S / R1T Large (Gen 2)', batteryKwh: 109.4, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
+    { id: 'leaf-plus', name: '2019–2025 Nissan Leaf SV Plus', batteryKwh: 60, maxAcKw: 6.6, maxDcKw: 100, dcCurve: 'leaf-plus' },
     { id: 'custom', name: 'Custom EV', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' }
   ]);
 
@@ -26,8 +30,11 @@
 
   // Piecewise linear DC fast-charging power multiplier by state of charge (%) per EV.
   const DC_CURVES = Object.freeze({
-    'bolt-euv': [
+    'bolt-2023': [
       [0, 0.85], [10, 1.00], [50, 0.98], [55, 0.70], [68, 0.65], [72, 0.45], [80, 0.36], [90, 0.20], [100, 0.08]
+    ],
+    'bolt-2027': [
+      [0, 0.80], [10, 1.00], [45, 0.95], [60, 0.75], [75, 0.55], [85, 0.35], [95, 0.18], [100, 0.08]
     ],
     'model-3-lr': [
       [0, 0.75], [8, 1.00], [18, 0.98], [30, 0.76], [50, 0.54], [70, 0.34], [80, 0.23], [90, 0.12], [100, 0.05]
@@ -61,11 +68,11 @@
   ]);
 
   const DEFAULTS = Object.freeze({
-    vehicleId: 'bolt-euv',
+    vehicleId: 'bolt-euv-2023',
     batteryKwh: 65,
     maxAcKw: 11.5,
     maxDcKw: 55,
-    dcCurve: 'bolt-euv',
+    dcCurve: 'bolt-2023',
     conditionId: 'ideal',
     startSoc: 10,
     targetSoc: 60,
@@ -101,9 +108,26 @@
   }
 
   function acCurveFactor(soc) {
-    // AC charging holds full onboard-charger power until ~90% SoC, then tapers for cell balancing.
     if (soc <= 90) return 1.0;
     return Math.max(0.2, 1.0 - ((soc - 90) / 10) * 0.8);
+  }
+
+  function resolveInputs(options = {}) {
+    const preset = options.vehicleId
+      ? VEHICLES.find(v => v.id === options.vehicleId)
+      : null;
+    const inputs = {
+      ...DEFAULTS,
+      ...(preset ? {
+        batteryKwh: preset.batteryKwh,
+        maxAcKw: preset.maxAcKw,
+        maxDcKw: preset.maxDcKw,
+        dcCurve: preset.dcCurve
+      } : {}),
+      ...options
+    };
+    validate(inputs);
+    return inputs;
   }
 
   function validate(inputs) {
@@ -140,52 +164,91 @@
     }
   }
 
-  function integrateChargeMinutes(charger, inputs, condition) {
-    const { batteryKwh, maxAcKw, maxDcKw, dcCurve, startSoc, targetSoc } = inputs;
-    const curvePoints = DC_CURVES[dcCurve];
+  function stepPowerKw(charger, inputs, condition, soc) {
+    if (charger.isDc) {
+      const curvePoints = DC_CURVES[inputs.dcCurve];
+      const vehicleAllowedKw = inputs.maxDcKw * interpolateCurve(curvePoints, soc) * condition.dcFactor;
+      return Math.max(0.5, Math.min(charger.kw, vehicleAllowedKw));
+    }
+    const vehicleAllowedKw = inputs.maxAcKw * acCurveFactor(soc);
+    const rawAcKw = Math.min(charger.kw, vehicleAllowedKw) * condition.acFactor;
+    return Math.max(0.6, rawAcKw - condition.acOverheadKw);
+  }
+
+  function runIntegration(charger, inputs, condition, collectPoints) {
+    const { batteryKwh, startSoc, targetSoc } = inputs;
     const stepSoc = 0.5;
-    let totalHours = 0;
+    let totalMinutes = 0;
+    let energyAddedKwh = 0;
+    const points = collectPoints
+      ? [{ minute: 0, soc: startSoc, powerKw: round(stepPowerKw(charger, inputs, condition, startSoc), 1), energyAddedKwh: 0 }]
+      : null;
 
     for (let soc = startSoc; soc < targetSoc - 1e-9; soc += stepSoc) {
       const span = Math.min(stepSoc, targetSoc - soc);
       const midSoc = soc + span / 2;
       const chunkKwh = batteryKwh * (span / 100);
-      let powerKw;
-      if (charger.isDc) {
-        const vehicleAllowedKw = maxDcKw * interpolateCurve(curvePoints, midSoc) * condition.dcFactor;
-        powerKw = Math.min(charger.kw, vehicleAllowedKw);
-      } else {
-        const vehicleAllowedKw = maxAcKw * acCurveFactor(midSoc);
-        const rawAcKw = Math.min(charger.kw, vehicleAllowedKw) * condition.acFactor;
-        powerKw = Math.max(0.6, rawAcKw - condition.acOverheadKw);
+      const powerKw = stepPowerKw(charger, inputs, condition, midSoc);
+      totalMinutes += (chunkKwh / powerKw) * 60;
+      energyAddedKwh += chunkKwh;
+      if (points) {
+        points.push({
+          minute: round(totalMinutes, 2),
+          soc: round(soc + span, 1),
+          powerKw: round(powerKw, 1),
+          energyAddedKwh: round(energyAddedKwh, 2)
+        });
       }
-      totalHours += chunkKwh / Math.max(powerKw, 0.5);
     }
 
-    return totalHours * 60;
+    return { totalMinutes, points };
+  }
+
+  function interpolateSessionAt(points, minute) {
+    if (!points || points.length === 0) return null;
+    if (minute <= 0) return points[0];
+    const last = points[points.length - 1];
+    if (minute >= last.minute) return last;
+
+    for (let i = 1; i < points.length; i++) {
+      const p0 = points[i - 1];
+      const p1 = points[i];
+      if (minute <= p1.minute) {
+        const span = p1.minute - p0.minute;
+        const t = span > 0 ? (minute - p0.minute) / span : 0;
+        return {
+          minute: round(minute, 1),
+          soc: round(p0.soc + t * (p1.soc - p0.soc), 1),
+          powerKw: round(p0.powerKw + t * (p1.powerKw - p0.powerKw), 1),
+          energyAddedKwh: round(p0.energyAddedKwh + t * (p1.energyAddedKwh - p0.energyAddedKwh), 2)
+        };
+      }
+    }
+    return last;
+  }
+
+  function simulateSession(options = {}, chargerId = 'l3-50') {
+    const inputs = resolveInputs(options);
+    const charger = CHARGERS.find(c => c.id === chargerId);
+    if (!charger) throw new RangeError('Select a valid charger.');
+    const condition = CONDITIONS.find(c => c.id === inputs.conditionId);
+    const { totalMinutes, points } = runIntegration(charger, inputs, condition, true);
+    const totalEnergyKwh = round(inputs.batteryKwh * ((inputs.targetSoc - inputs.startSoc) / 100), 2);
+    return {
+      charger,
+      totalMinutes: round(totalMinutes, 1),
+      totalEnergyKwh,
+      points
+    };
   }
 
   function calculate(options = {}) {
-    const preset = options.vehicleId
-      ? VEHICLES.find(v => v.id === options.vehicleId)
-      : null;
-    const inputs = {
-      ...DEFAULTS,
-      ...(preset ? {
-        batteryKwh: preset.batteryKwh,
-        maxAcKw: preset.maxAcKw,
-        maxDcKw: preset.maxDcKw,
-        dcCurve: preset.dcCurve
-      } : {}),
-      ...options
-    };
-    validate(inputs);
-
+    const inputs = resolveInputs(options);
     const condition = CONDITIONS.find(c => c.id === inputs.conditionId);
     const energyAddedKwh = inputs.batteryKwh * ((inputs.targetSoc - inputs.startSoc) / 100);
 
     const rawRows = CHARGERS.map(charger => {
-      const minutes = integrateChargeMinutes(charger, inputs, condition);
+      const { totalMinutes: minutes } = runIntegration(charger, inputs, condition, false);
       const avgPowerKw = energyAddedKwh / (minutes / 60);
       const eff = Math.max(0.7, charger.efficiency + condition.efficiencyDelta);
       const wallKwh = energyAddedKwh / eff;
@@ -250,6 +313,8 @@
     DEFAULTS,
     formatDuration,
     calculate,
+    simulateSession,
+    interpolateSessionAt,
     toCsv
   });
 
