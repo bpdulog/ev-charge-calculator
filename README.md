@@ -2,6 +2,8 @@
 
 An EV charging time and cost calculator comparing Level 1, Level 2, and Level 3 DC fast charging across popular electric vehicles. Plain HTML, CSS, and JavaScript; no dependencies, backend, or build step.
 
+[Open the calculator](https://bpdulog.github.io/ev-charge-calculator/) · [Source repository](https://github.com/bpdulog/ev-charge-calculator)
+
 ## Preview
 
 Open `index.html` in your browser, or serve locally:
