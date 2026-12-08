@@ -3,18 +3,24 @@
   'use strict';
 
   const VEHICLES = Object.freeze([
-    { id: 'bolt-euv-2023', name: '2022–2023 Chevrolet Bolt EUV / EV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-2023' },
-    { id: 'bolt-2027', name: '2027 Chevrolet Bolt (LFP)', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'bolt-2027' },
-    { id: 'model-3-lr-2023', name: '2021–2023 Tesla Model 3 Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
-    { id: 'model-3-lr-2025', name: '2024–2026 Tesla Model 3 Long Range', batteryKwh: 79, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
-    { id: 'model-y-lr', name: '2021–2026 Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-lr' },
-    { id: 'ioniq-5-2024', name: '2022–2024 Hyundai Ioniq 5 / EV6 LR', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
-    { id: 'ioniq-5-2025', name: '2025–2026 Hyundai Ioniq 5 LR (84 kWh)', batteryKwh: 84, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5' },
-    { id: 'mach-e', name: '2022–2025 Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 150, dcCurve: 'mach-e' },
-    { id: 'rivian-r1-gen1', name: '2022–2024 Rivian R1S / R1T Large', batteryKwh: 131, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
-    { id: 'rivian-r1-gen2', name: '2025–2026 Rivian R1S / R1T Large (Gen 2)', batteryKwh: 109.4, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
-    { id: 'leaf-plus', name: '2019–2025 Nissan Leaf SV Plus', batteryKwh: 60, maxAcKw: 6.6, maxDcKw: 100, dcCurve: 'leaf-plus' },
-    { id: 'custom', name: 'Custom EV', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' }
+    { id: 'bolt-euv-2023', make: 'Chevrolet', model: 'Bolt EUV', year: '2023', name: '2023 Chevrolet Bolt EUV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-2023' },
+    { id: 'bolt-euv-2022', make: 'Chevrolet', model: 'Bolt EUV', year: '2022', name: '2022 Chevrolet Bolt EUV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-2023' },
+    { id: 'bolt-ev-2023', make: 'Chevrolet', model: 'Bolt EV', year: '2022–2023', name: '2022–2023 Chevrolet Bolt EV', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 55, dcCurve: 'bolt-2023' },
+    { id: 'bolt-ev-2021', make: 'Chevrolet', model: 'Bolt EV', year: '2020–2021', name: '2020–2021 Chevrolet Bolt EV', batteryKwh: 66, maxAcKw: 7.2, maxDcKw: 55, dcCurve: 'bolt-2023' },
+    { id: 'bolt-2027', make: 'Chevrolet', model: 'Bolt (LFP)', year: '2027', name: '2027 Chevrolet Bolt (LFP)', batteryKwh: 65, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'bolt-2027' },
+    { id: 'equinox-ev', make: 'Chevrolet', model: 'Equinox EV', year: '2024–2026', name: '2024–2026 Chevrolet Equinox EV', batteryKwh: 85, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' },
+    { id: 'model-3-lr-2023', make: 'Tesla', model: 'Model 3 Long Range', year: '2021–2023', name: '2021–2023 Tesla Model 3 Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
+    { id: 'model-3-lr-2025', make: 'Tesla', model: 'Model 3 Long Range', year: '2024–2026', name: '2024–2026 Tesla Model 3 Long Range', batteryKwh: 79, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
+    { id: 'model-y-lr', make: 'Tesla', model: 'Model Y Long Range', year: '2021–2026', name: '2021–2026 Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-lr' },
+    { id: 'ioniq-5-2024', make: 'Hyundai', model: 'Ioniq 5 Long Range', year: '2022–2024', name: '2022–2024 Hyundai Ioniq 5 Long Range', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
+    { id: 'ioniq-5-2025', make: 'Hyundai', model: 'Ioniq 5 Long Range', year: '2025–2026', name: '2025–2026 Hyundai Ioniq 5 Long Range', batteryKwh: 84, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5' },
+    { id: 'ev6-2024', make: 'Kia', model: 'EV6 Long Range', year: '2022–2024', name: '2022–2024 Kia EV6 Long Range', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
+    { id: 'ev6-2025', make: 'Kia', model: 'EV6 Long Range', year: '2025–2026', name: '2025–2026 Kia EV6 Long Range', batteryKwh: 84, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5' },
+    { id: 'mach-e', make: 'Ford', model: 'Mustang Mach-E Ext.', year: '2021–2025', name: '2021–2025 Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 150, dcCurve: 'mach-e' },
+    { id: 'rivian-r1-gen1', make: 'Rivian', model: 'R1S / R1T Large', year: '2022–2024', name: '2022–2024 Rivian R1S / R1T Large', batteryKwh: 131, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
+    { id: 'rivian-r1-gen2', make: 'Rivian', model: 'R1S / R1T Large', year: '2025–2026', name: '2025–2026 Rivian R1S / R1T Large', batteryKwh: 109.4, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
+    { id: 'leaf-plus', make: 'Nissan', model: 'Leaf SV Plus', year: '2019–2025', name: '2019–2025 Nissan Leaf SV Plus', batteryKwh: 60, maxAcKw: 6.6, maxDcKw: 100, dcCurve: 'leaf-plus' },
+    { id: 'custom', make: 'Custom', model: 'Custom EV', year: 'Custom', name: 'Custom EV', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' }
   ]);
 
   const CHARGERS = Object.freeze([

@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <script src="calculator.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script src="calculator.js?v=4" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -31,9 +31,24 @@
       <aside class="card trip-card">
         <div class="section-title"><h2>Your EV & session</h2><span class="step">01 / INPUTS</span></div>
         <form id="charge-form">
-          <label for="vehicle">Vehicle</label>
+          <div class="field-row">
+            <div>
+              <label for="make">Make</label>
+              <div class="input-wrap">
+                <select id="make" name="make" aria-label="Select EV make"></select>
+              </div>
+            </div>
+            <div>
+              <label for="year">Model year</label>
+              <div class="input-wrap">
+                <select id="year" name="year" aria-label="Select EV model year"></select>
+              </div>
+            </div>
+          </div>
+
+          <label for="model">Model</label>
           <div class="input-wrap">
-            <select id="vehicle" name="vehicle" aria-label="Select EV model"></select>
+            <select id="model" name="model" aria-label="Select EV model"></select>
           </div>
 
           <label for="batteryKwh">Usable battery</label>

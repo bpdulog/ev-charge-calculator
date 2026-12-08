@@ -16,13 +16,57 @@
   let scrubMinute = null;
   let valid = false;
 
-  VEHICLES.forEach(v => {
-    const opt = document.createElement('option');
-    opt.value = v.id;
-    opt.textContent = v.name;
-    if (v.id === DEFAULTS.vehicleId) opt.selected = true;
-    $('vehicle').append(opt);
-  });
+  const unique = arr => [...new Set(arr)];
+
+  function populateSelect(selectEl, items, selectedValue) {
+    selectEl.innerHTML = '';
+    items.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item;
+      opt.textContent = item;
+      if (item === selectedValue) opt.selected = true;
+      selectEl.append(opt);
+    });
+  }
+
+  function syncModelOptions(preferredModel) {
+    const make = $('make').value;
+    const models = unique(VEHICLES.filter(v => v.make === make).map(v => v.model));
+    const chosenModel = models.includes(preferredModel) ? preferredModel : models[0];
+    populateSelect($('model'), models, chosenModel);
+    return chosenModel;
+  }
+
+  function syncYearOptions(preferredYear) {
+    const make = $('make').value;
+    const model = $('model').value;
+    const years = unique(VEHICLES.filter(v => v.make === make && v.model === model).map(v => v.year));
+    const chosenYear = years.includes(preferredYear) ? preferredYear : years[0];
+    populateSelect($('year'), years, chosenYear);
+    return chosenYear;
+  }
+
+  function applySelectedVehicle() {
+    const make = $('make').value;
+    const model = $('model').value;
+    const year = $('year').value;
+    const preset = VEHICLES.find(v => v.make === make && v.model === model && v.year === year);
+    if (preset && preset.id !== 'custom') {
+      $('batteryKwh').value = preset.batteryKwh;
+      $('maxAcKw').value = preset.maxAcKw;
+      $('maxDcKw').value = preset.maxDcKw;
+      activeDcCurve = preset.dcCurve;
+      if (selectedChargerId.startsWith('l3-')) {
+        selectedChargerId = preset.maxDcKw <= 60 ? 'l3-50' : 'l3-150';
+      }
+      scrubMinute = null;
+    }
+  }
+
+  const defaultVehicle = VEHICLES.find(v => v.id === DEFAULTS.vehicleId);
+  populateSelect($('make'), unique(VEHICLES.map(v => v.make)), defaultVehicle.make);
+  syncModelOptions(defaultVehicle.model);
+  syncYearOptions(defaultVehicle.year);
 
   CHARGERS.forEach(c => {
     const opt = document.createElement('option');
@@ -275,24 +319,29 @@
     }
   }
 
-  $('vehicle').addEventListener('change', () => {
-    const preset = VEHICLES.find(v => v.id === $('vehicle').value);
-    if (preset && preset.id !== 'custom') {
-      $('batteryKwh').value = preset.batteryKwh;
-      $('maxAcKw').value = preset.maxAcKw;
-      $('maxDcKw').value = preset.maxDcKw;
-      activeDcCurve = preset.dcCurve;
-      if (selectedChargerId.startsWith('l3-')) {
-        selectedChargerId = preset.maxDcKw <= 60 ? 'l3-50' : 'l3-150';
-      }
-      scrubMinute = null;
-    }
+  $('make').addEventListener('change', () => {
+    syncModelOptions();
+    syncYearOptions();
+    applySelectedVehicle();
+    update();
+  });
+
+  $('model').addEventListener('change', () => {
+    syncYearOptions();
+    applySelectedVehicle();
+    update();
+  });
+
+  $('year').addEventListener('change', () => {
+    applySelectedVehicle();
     update();
   });
 
   ['batteryKwh', 'maxAcKw', 'maxDcKw'].forEach(id => {
     $(id).addEventListener('input', () => {
-      $('vehicle').value = 'custom';
+      $('make').value = 'Custom';
+      syncModelOptions('Custom EV');
+      syncYearOptions('Custom');
       update();
     });
   });
@@ -317,6 +366,9 @@
 
   $('charge-form').addEventListener('reset', () => {
     requestAnimationFrame(() => {
+      populateSelect($('make'), unique(VEHICLES.map(v => v.make)), defaultVehicle.make);
+      syncModelOptions(defaultVehicle.model);
+      syncYearOptions(defaultVehicle.year);
       activeDcCurve = DEFAULTS.dcCurve;
       selectedChargerId = 'l3-50';
       scrubMinute = null;
