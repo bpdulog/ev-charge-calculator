@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { VEHICLES, CHARGERS, CONDITIONS, calculate, simulateSession, interpolateSessionAt, formatDuration, toCsv } = require('../calculator.js');
+const { VEHICLES, CHARGERS, CONDITIONS, SOURCED_CURVES, calculate, simulateSession, interpolateSessionAt, formatDuration, toCsv } = require('../calculator.js');
 
 test('default Bolt EUV 10% to 60% adds 32.5 kWh and returns all 8 charger tiers', () => {
   const rows = calculate();
@@ -79,6 +79,40 @@ test('simulateSession and interpolateSessionAt track energy added over elapsed t
   assert.ok(later.soc > mid.soc);
 });
 
+test('published curves use their absolute power and honor vehicle and station caps', () => {
+  const preset = VEHICLES.find(vehicle => vehicle.id === 'kia-ev9-lr');
+  const [startSoc, measuredKw] = SOURCED_CURVES[preset.dcCurve].points[0];
+  const options = { vehicleId: preset.id, startSoc, targetSoc: 80 };
+  assert.equal(simulateSession(options, 'l3-350').points[0].powerKw, measuredKw);
+  assert.equal(simulateSession(options, 'l3-50').points[0].powerKw, 50);
+  assert.equal(simulateSession({ ...options, maxDcKw: 90 }, 'l3-350').points[0].powerKw, 90);
+  assert.equal(simulateSession({ ...options, maxDcKw: 400 }, 'l3-350').points[0].powerKw, measuredKw);
+});
+
+test('every preset resolves and produces a valid complete charge session', () => {
+  const choices = new Set(VEHICLES.map(v => JSON.stringify([v.make, v.model, v.year])));
+  assert.equal(choices.size, VEHICLES.length);
+  for (const { id: vehicleId, batteryKwh } of VEHICLES) {
+    const { points, totalMinutes } = simulateSession({ vehicleId, startSoc: 0, targetSoc: 100 }, 'l3-350');
+    assert.ok(Number.isFinite(totalMinutes) && totalMinutes > 0, vehicleId);
+    assert.ok(points.every(point => point.powerKw > 0 && point.powerKw <= 350), vehicleId);
+    assert.equal(points.at(-1).energyAddedKwh, batteryKwh, vehicleId);
+  }
+});
+
+test('preconditioning restores mild DC behavior without changing AC estimates', () => {
+  const inputs = { vehicleId: 'kia-ev9-lr', startSoc: 10, targetSoc: 80 };
+  const mild = calculate(inputs);
+  const freezing = calculate({ ...inputs, conditionId: 'cold' });
+  const deepFreeze = calculate({ ...inputs, conditionId: 'deep-freeze' });
+  const ready = calculate({ ...inputs, conditionId: 'deep-freeze', batteryState: 'ready' });
+  const dcRow = rows => rows.find(r => r.id === 'l3-350');
+  assert.ok(dcRow(deepFreeze).minutes > dcRow(freezing).minutes);
+  assert.equal(dcRow(ready).minutes, dcRow(mild).minutes);
+  assert.equal(dcRow(ready).wallKwh, dcRow(mild).wallKwh);
+  assert.deepEqual(ready.filter(r => !r.isDc), deepFreeze.filter(r => !r.isDc));
+});
+
 test('every baseline id produces zero delta on its own row', () => {
   for (const charger of CHARGERS) {
     const rows = calculate({ baselineId: charger.id });
@@ -103,7 +137,8 @@ test('invalid inputs throw RangeError', () => {
     { dcRate: NaN },
     { baselineId: 'nonexistent' },
     { dcCurve: 'unknown' },
-    { conditionId: 'blizzard' }
+    { conditionId: 'blizzard' },
+    { batteryState: 'unknown' }
   ];
   for (const inputs of badCases) {
     assert.throws(() => calculate(inputs), RangeError);

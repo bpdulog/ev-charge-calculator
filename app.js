@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const {
-    VEHICLES, CHARGERS, CONDITIONS, DEFAULTS,
+    VEHICLES, CHARGERS, CONDITIONS, DEFAULTS, SOURCED_CURVES, CURVE_SOURCE_URL,
     formatDuration, calculate, simulateSession, interpolateSessionAt, toCsv
   } = window.EvChargeCalculator;
   const $ = id => document.getElementById(id);
@@ -51,20 +51,25 @@
     const model = $('model').value;
     const year = $('year').value;
     const preset = VEHICLES.find(v => v.make === make && v.model === model && v.year === year);
+    if (preset) {
+      activeDcCurve = preset.dcCurve;
+      scrubMinute = null;
+    }
     if (preset && preset.id !== 'custom') {
       $('batteryKwh').value = preset.batteryKwh;
       $('maxAcKw').value = preset.maxAcKw;
       $('maxDcKw').value = preset.maxDcKw;
-      activeDcCurve = preset.dcCurve;
       if (selectedChargerId.startsWith('l3-')) {
-        selectedChargerId = preset.maxDcKw <= 60 ? 'l3-50' : 'l3-150';
+        const peakKw = SOURCED_CURVES[preset.dcCurve]?.peakKw ?? preset.maxDcKw;
+        selectedChargerId = peakKw > 150 ? 'l3-350' : peakKw > 60 ? 'l3-150' : 'l3-50';
       }
-      scrubMinute = null;
     }
   }
 
   const defaultVehicle = VEHICLES.find(v => v.id === DEFAULTS.vehicleId);
-  populateSelect($('make'), unique(VEHICLES.map(v => v.make)), defaultVehicle.make);
+  const makes = unique(VEHICLES.filter(v => v.id !== 'custom').map(v => v.make)).sort((a, b) => a.localeCompare(b));
+  makes.push('Custom');
+  populateSelect($('make'), makes, defaultVehicle.make);
   syncModelOptions(defaultVehicle.model);
   syncYearOptions(defaultVehicle.year);
 
@@ -72,7 +77,7 @@
     const opt = document.createElement('option');
     opt.value = c.id;
     opt.textContent = c.name;
-    if (c.id === DEFAULTS.baselineId) opt.selected = true;
+    opt.defaultSelected = c.id === DEFAULTS.baselineId;
     $('baseline').append(opt);
   });
 
@@ -80,7 +85,7 @@
     const opt = document.createElement('option');
     opt.value = cond.id;
     opt.textContent = cond.name;
-    if (cond.id === DEFAULTS.conditionId) opt.selected = true;
+    opt.defaultSelected = cond.id === DEFAULTS.conditionId;
     $('condition').append(opt);
   });
 
@@ -106,6 +111,7 @@
       maxDcKw: $('maxDcKw').valueAsNumber,
       dcCurve: activeDcCurve,
       conditionId: $('condition').value,
+      batteryState: $('batteryState').value,
       startSoc: $('startSoc').valueAsNumber,
       targetSoc: $('targetSoc').valueAsNumber,
       homeRate: $('homeRate').valueAsNumber,
@@ -334,6 +340,18 @@
   }
 
   function update() {
+    const sourced = SOURCED_CURVES[activeDcCurve];
+    const curveNote = $('dc-curve-source');
+    curveNote.textContent = 'DC curve uses an estimated charging profile.';
+    if (sourced) {
+      const sourceLink = document.createElement('a');
+      sourceLink.href = CURVE_SOURCE_URL;
+      sourceLink.textContent = 'Digitized Fastned curve';
+      sourceLink.title = sourced.reference;
+      const firstSoc = sourced.points[0][0];
+      const lastSoc = sourced.points[sourced.points.length - 1][0];
+      curveNote.replaceChildren(sourceLink, ` · Published data ${number(firstSoc)}–${number(lastSoc)}%`);
+    }
     try {
       baselineId = $('baseline').value;
       const inputs = currentInputs();
@@ -377,7 +395,7 @@
     });
   });
 
-  ['startSoc', 'targetSoc', 'homeRate', 'dcRate', 'baseline', 'condition'].forEach(id => {
+  ['startSoc', 'targetSoc', 'homeRate', 'dcRate', 'baseline', 'condition', 'batteryState'].forEach(id => {
     $(id).addEventListener('input', update);
     $(id).addEventListener('change', update);
   });
@@ -397,7 +415,7 @@
 
   $('charge-form').addEventListener('reset', () => {
     requestAnimationFrame(() => {
-      populateSelect($('make'), unique(VEHICLES.map(v => v.make)), defaultVehicle.make);
+      populateSelect($('make'), makes, defaultVehicle.make);
       syncModelOptions(defaultVehicle.model);
       syncYearOptions(defaultVehicle.year);
       activeDcCurve = DEFAULTS.dcCurve;

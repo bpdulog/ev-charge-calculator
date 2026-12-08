@@ -11,8 +11,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=5">
-  <script src="calculator.js?v=5" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="vehicle-data.js?v=6" defer></script>
+  <script src="calculator.js?v=6" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -50,6 +51,7 @@
           <div class="input-wrap">
             <select id="model" name="model" aria-label="Select EV model"></select>
           </div>
+          <p id="dc-curve-source" class="muted"></p>
 
           <label for="batteryKwh">Usable battery</label>
           <div class="input-wrap"><input id="batteryKwh" name="batteryKwh" type="number" min="10" max="300" step="any" value="65" required><span>kWh</span></div>
@@ -87,9 +89,17 @@
             </div>
           </div>
 
-          <label for="condition">Temperature / conditions</label>
+          <label for="condition">Outside temperature</label>
           <div class="input-wrap">
-            <select id="condition" name="condition" aria-label="Battery temperature conditions"></select>
+            <select id="condition" name="condition"></select>
+          </div>
+
+          <label for="batteryState">Battery prep for DC fast charging</label>
+          <div class="input-wrap">
+            <select id="batteryState" name="batteryState">
+              <option value="ambient">Battery near outside temperature</option>
+              <option value="ready">Preconditioned / at charging temperature</option>
+            </select>
           </div>
 
           <label for="baseline">Compare against</label>
@@ -193,8 +203,8 @@
       <div>
         <p>Energy added to the battery is <code>usable kWh × (target% − start%) ÷ 100</code>. The calculator integrates charging time in 0.5% SoC increments from start to target charge.</p>
         <p><strong>L1 & L2 (AC):</strong> Power is capped at the lesser of the EVSE rating and the vehicle's onboard AC charger (<code>max AC kW</code>). Above 90% SoC, AC power tapers linearly down to 20% at 100% for cell balancing. Wall energy accounts for typical AC charging efficiency (85–92%).</p>
-        <p><strong>L3 (DC Fast):</strong> Power is capped at the lesser of the DC station rating (50 / 150 / 350 kW) and each vehicle's SoC-dependent charging curve (e.g., 800V flat vs. 400V peak-then-taper vs. Bolt EUV step-downs). Wall energy assumes ~93% DC efficiency in ideal conditions.</p>
-        <p><strong>Temperature &amp; conditions:</strong> Cold batteries throttle DC fast charging (up to 45% slower when freezing and unpreconditioned) and divert power to battery heating on AC. Extreme heat (&gt;95°F) also derates DC speed.</p>
+        <p><strong>L3 (DC Fast).</strong> Power follows the selected vehicle's charging curve and is limited by the station rating and entered peak DC power. The source under the model selector shows the tested charge range when available. The calculator estimates power outside that range. Wall energy assumes about 93% efficiency in mild conditions.</p>
+        <p><strong>Outside temperature and battery prep.</strong> Temperature bands apply estimated power and efficiency adjustments. Select preconditioned if the battery has reached its fast-charging temperature when you plug in. The DC estimate then uses the mild-weather curve and efficiency. AC estimates still use the outside temperature.</p>
       </div>
     </details>
   </main>

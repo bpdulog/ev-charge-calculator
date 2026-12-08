@@ -1,5 +1,5 @@
 /* Pure EV charging calculation module: usable in the browser and in Node tests. */
-(function (root) {
+(function (root, vehicleData) {
   'use strict';
 
   const VEHICLES = Object.freeze([
@@ -11,15 +11,16 @@
     { id: 'equinox-ev', make: 'Chevrolet', model: 'Equinox EV', year: '2024–2026', name: '2024–2026 Chevrolet Equinox EV', batteryKwh: 85, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' },
     { id: 'model-3-lr-2023', make: 'Tesla', model: 'Model 3 Long Range', year: '2021–2023', name: '2021–2023 Tesla Model 3 Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
     { id: 'model-3-lr-2025', make: 'Tesla', model: 'Model 3 Long Range', year: '2024–2026', name: '2024–2026 Tesla Model 3 Long Range', batteryKwh: 79, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-3-lr' },
-    { id: 'model-y-lr', make: 'Tesla', model: 'Model Y Long Range', year: '2021–2026', name: '2021–2026 Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-lr' },
+    { id: 'model-y-lr', make: 'Tesla', model: 'Model Y Long Range', year: '2021–2026', name: '2021–2026 Tesla Model Y Long Range', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 250, dcCurve: 'model-y-2023-test' },
     { id: 'ioniq-5-2024', make: 'Hyundai', model: 'Ioniq 5 Long Range', year: '2022–2024', name: '2022–2024 Hyundai Ioniq 5 Long Range', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
-    { id: 'ioniq-5-2025', make: 'Hyundai', model: 'Ioniq 5 Long Range', year: '2025–2026', name: '2025–2026 Hyundai Ioniq 5 Long Range', batteryKwh: 84, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5' },
-    { id: 'ev6-2024', make: 'Kia', model: 'EV6 Long Range', year: '2022–2024', name: '2022–2024 Kia EV6 Long Range', batteryKwh: 77.4, maxAcKw: 11.0, maxDcKw: 235, dcCurve: 'ioniq-5' },
-    { id: 'ev6-2025', make: 'Kia', model: 'EV6 Long Range', year: '2025–2026', name: '2025–2026 Kia EV6 Long Range', batteryKwh: 84, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5' },
-    { id: 'mach-e', make: 'Ford', model: 'Mustang Mach-E Ext.', year: '2021–2025', name: '2021–2025 Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 150, dcCurve: 'mach-e' },
+    { id: 'ioniq-5-2025', make: 'Hyundai', model: 'Ioniq 5 Long Range', year: '2025–2026', name: '2025–2026 Hyundai Ioniq 5 Long Range', batteryKwh: 80, maxAcKw: 11.0, maxDcKw: 260, dcCurve: 'ioniq-5-84-test' },
+    { id: 'ev6-2024', make: 'Kia', model: 'EV6 Long Range', year: '2022–2024', name: '2022–2024 Kia EV6 Long Range', batteryKwh: 74, maxAcKw: 11.0, maxDcKw: 241, dcCurve: 'ev6-77-test' },
+    { id: 'ev6-2025', make: 'Kia', model: 'EV6 Long Range', year: '2025–2026', name: '2025–2026 Kia EV6 Long Range', batteryKwh: 80, maxAcKw: 11.0, maxDcKw: 264, dcCurve: 'ev6-84-test' },
+    { id: 'mach-e', make: 'Ford', model: 'Mustang Mach-E Ext.', year: '2021–2025', name: '2021–2025 Ford Mustang Mach-E Ext.', batteryKwh: 91, maxAcKw: 10.5, maxDcKw: 152, dcCurve: 'mach-e-2024-test' },
     { id: 'rivian-r1-gen1', make: 'Rivian', model: 'R1S / R1T Large', year: '2022–2024', name: '2022–2024 Rivian R1S / R1T Large', batteryKwh: 131, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
     { id: 'rivian-r1-gen2', make: 'Rivian', model: 'R1S / R1T Large', year: '2025–2026', name: '2025–2026 Rivian R1S / R1T Large', batteryKwh: 109.4, maxAcKw: 11.5, maxDcKw: 210, dcCurve: 'rivian-r1' },
     { id: 'leaf-plus', make: 'Nissan', model: 'Leaf SV Plus', year: '2019–2025', name: '2019–2025 Nissan Leaf SV Plus', batteryKwh: 60, maxAcKw: 6.6, maxDcKw: 100, dcCurve: 'leaf-plus' },
+    ...vehicleData.vehicles,
     { id: 'custom', make: 'Custom', model: 'Custom EV', year: 'Custom', name: 'Custom EV', batteryKwh: 75, maxAcKw: 11.5, maxDcKw: 150, dcCurve: 'moderate' }
   ]);
 
@@ -34,7 +35,7 @@
     { id: 'l3-350', level: 'L3', shortLabel: 'L3 350', name: 'Level 3 DC (350 kW)', kw: 350, isDc: true, efficiency: 0.93 }
   ]);
 
-  // Piecewise linear DC fast-charging power multiplier by state of charge (%) per EV.
+  // Estimated DC power as a fraction of the vehicle's peak, by state of charge.
   const DC_CURVES = Object.freeze({
     'bolt-2023': [
       [0, 0.85], [10, 1.00], [50, 0.98], [55, 0.70], [68, 0.65], [72, 0.45], [80, 0.36], [90, 0.20], [100, 0.08]
@@ -65,12 +66,28 @@
     ]
   });
 
-  // Ambient / battery thermal condition adjustments.
+  const SOURCED_CURVES = Object.freeze(Object.fromEntries(Object.entries(vehicleData.curves).map(([id, curve]) => {
+    const points = curve.points;
+    const [firstSoc, firstKw] = points[0];
+    const [lastSoc, lastKw] = points[points.length - 1];
+    const peakKw = Math.max(...points.map(point => point[1]));
+    // Extend an incomplete test to 0% using its first point and to 100% with a modeled taper.
+    const extendedPoints = [...points];
+    if (firstSoc > 0) extendedPoints.unshift([0, firstKw]);
+    if (lastSoc < 100) extendedPoints.push([100, Math.min(lastKw, peakKw * 0.05)]);
+    return [id, { ...curve, extendedPoints, peakKw }];
+  })));
+
+  // Planning assumptions for batteries that start near ambient temperature.
   const CONDITIONS = Object.freeze([
-    { id: 'ideal', name: 'Ideal / Preconditioned (~70°F)', dcFactor: 1.00, acFactor: 1.00, acOverheadKw: 0.00, efficiencyDelta: 0.00 },
-    { id: 'cool', name: 'Cool (45°F / 7°C)', dcFactor: 0.82, acFactor: 0.96, acOverheadKw: 0.15, efficiencyDelta: -0.01 },
-    { id: 'cold', name: 'Freezing (<32°F, unpreconditioned)', dcFactor: 0.55, acFactor: 0.90, acOverheadKw: 0.45, efficiencyDelta: -0.03 },
-    { id: 'hot', name: 'Hot (>95°F / 35°C)', dcFactor: 0.80, acFactor: 0.95, acOverheadKw: 0.15, efficiencyDelta: -0.01 }
+    { id: 'deep-freeze', name: 'Deep freeze (below 0°F)', dcFactor: 0.28, acFactor: 0.82, acOverheadKw: 0.75, efficiencyDelta: -0.06 },
+    { id: 'very-cold', name: 'Very cold (0–19°F)', dcFactor: 0.40, acFactor: 0.86, acOverheadKw: 0.60, efficiencyDelta: -0.04 },
+    { id: 'cold', name: 'Freezing (20–31°F)', dcFactor: 0.55, acFactor: 0.90, acOverheadKw: 0.45, efficiencyDelta: -0.03 },
+    { id: 'cool', name: 'Cool (32–54°F)', dcFactor: 0.82, acFactor: 0.96, acOverheadKw: 0.15, efficiencyDelta: -0.01 },
+    { id: 'ideal', name: 'Mild (55–79°F)', dcFactor: 1.00, acFactor: 1.00, acOverheadKw: 0.00, efficiencyDelta: 0.00 },
+    { id: 'warm', name: 'Warm (80–94°F)', dcFactor: 0.97, acFactor: 0.99, acOverheadKw: 0.05, efficiencyDelta: 0.00 },
+    { id: 'hot', name: 'Hot (95–104°F)', dcFactor: 0.80, acFactor: 0.95, acOverheadKw: 0.15, efficiencyDelta: -0.01 },
+    { id: 'very-hot', name: 'Extreme heat (105°F and up)', dcFactor: 0.68, acFactor: 0.90, acOverheadKw: 0.30, efficiencyDelta: -0.03 }
   ]);
 
   const DEFAULTS = Object.freeze({
@@ -80,6 +97,7 @@
     maxDcKw: 55,
     dcCurve: 'bolt-2023',
     conditionId: 'ideal',
+    batteryState: 'ambient',
     startSoc: 10,
     targetSoc: 60,
     homeRate: 0.16,
@@ -137,7 +155,7 @@
   }
 
   function validate(inputs) {
-    const { batteryKwh, maxAcKw, maxDcKw, startSoc, targetSoc, homeRate, dcRate, baselineId, dcCurve, conditionId } = inputs;
+    const { batteryKwh, maxAcKw, maxDcKw, startSoc, targetSoc, homeRate, dcRate, baselineId, dcCurve, conditionId, batteryState } = inputs;
     if (!Number.isFinite(batteryKwh) || batteryKwh < 10 || batteryKwh > 300) {
       throw new RangeError('Enter a usable battery capacity between 10 and 300 kWh.');
     }
@@ -162,18 +180,25 @@
     if (!CHARGERS.some(c => c.id === baselineId)) {
       throw new RangeError('Select a valid baseline charger.');
     }
-    if (!DC_CURVES[dcCurve]) {
+    if (!Object.hasOwn(DC_CURVES, dcCurve) && !Object.hasOwn(SOURCED_CURVES, dcCurve)) {
       throw new RangeError('Select a valid DC charging curve profile.');
     }
     if (!CONDITIONS.some(c => c.id === conditionId)) {
       throw new RangeError('Select a valid temperature condition.');
     }
+    if (batteryState !== 'ambient' && batteryState !== 'ready') {
+      throw new RangeError('Select a valid DC battery preparation setting.');
+    }
   }
 
   function stepPowerKw(charger, inputs, condition, soc) {
     if (charger.isDc) {
-      const curvePoints = DC_CURVES[inputs.dcCurve];
-      const vehicleAllowedKw = inputs.maxDcKw * interpolateCurve(curvePoints, soc) * condition.dcFactor;
+      const sourced = SOURCED_CURVES[inputs.dcCurve];
+      const curveKw = sourced
+        ? interpolateCurve(sourced.extendedPoints, soc)
+        : inputs.maxDcKw * interpolateCurve(DC_CURVES[inputs.dcCurve], soc);
+      const dcFactor = inputs.batteryState === 'ready' ? 1 : condition.dcFactor;
+      const vehicleAllowedKw = Math.min(inputs.maxDcKw, curveKw) * dcFactor;
       return Math.max(0.5, Math.min(charger.kw, vehicleAllowedKw));
     }
     const vehicleAllowedKw = inputs.maxAcKw * acCurveFactor(soc);
@@ -253,15 +278,17 @@
     const condition = CONDITIONS.find(c => c.id === inputs.conditionId);
     const energyAddedKwh = inputs.batteryKwh * ((inputs.targetSoc - inputs.startSoc) / 100);
 
+    const dcPeakKw = Math.min(inputs.maxDcKw, SOURCED_CURVES[inputs.dcCurve]?.peakKw ?? inputs.maxDcKw);
     const rawRows = CHARGERS.map(charger => {
       const { totalMinutes: minutes } = runIntegration(charger, inputs, condition, false);
       const avgPowerKw = energyAddedKwh / (minutes / 60);
-      const eff = Math.max(0.7, charger.efficiency + condition.efficiencyDelta);
+      const isReadyDc = charger.isDc && inputs.batteryState === 'ready';
+      const eff = Math.max(0.7, charger.efficiency + (isReadyDc ? 0 : condition.efficiencyDelta));
       const wallKwh = energyAddedKwh / eff;
       const rate = charger.isDc ? inputs.dcRate : inputs.homeRate;
       const cost = wallKwh * rate;
       const vehicleCapped = charger.isDc
-        ? charger.kw > inputs.maxDcKw * condition.dcFactor
+        ? charger.kw > dcPeakKw * (isReadyDc ? 1 : condition.dcFactor)
         : charger.kw > inputs.maxAcKw;
 
       return {
@@ -315,6 +342,8 @@
     VEHICLES,
     CHARGERS,
     DC_CURVES,
+    SOURCED_CURVES,
+    CURVE_SOURCE_URL: vehicleData.sourceUrl,
     CONDITIONS,
     DEFAULTS,
     formatDuration,
@@ -326,4 +355,5 @@
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.EvChargeCalculator = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+})(typeof globalThis !== 'undefined' ? globalThis : this,
+  typeof module !== 'undefined' && module.exports ? require('./vehicle-data.js') : globalThis.EvChargeVehicleData);
