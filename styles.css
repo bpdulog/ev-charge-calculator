@@ -261,6 +261,9 @@ select { border: 0; background: transparent; padding: 10px 0; width: 100%; color
 .curve-keys { display: flex; gap: 8px; flex-wrap: wrap; }
 .chart-key.key-power { background: var(--lime); transform: rotate(-1.5deg); }
 .chart-key.key-power i { background: var(--ink); }
+.speed-curve-block { margin-top: 18px; padding-top: 18px; border-top: var(--border); }
+.speed-curve-block .section-title { margin-bottom: 10px; }
+.speed-curve-block h3 { font-size: 15px; font-weight: 700; margin: 0; }
 .scrubber { margin-top: 16px; padding-top: 16px; border-top: var(--border); }
 .scrubber-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .scrubber-top label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }

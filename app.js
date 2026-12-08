@@ -214,6 +214,37 @@
       </svg>`;
 
     $('scrub-readout').textContent = `${formatDuration(pt.minute)} → +${pt.energyAddedKwh.toFixed(1)} kWh (${pt.soc.toFixed(0)}% SoC · ${pt.powerKw.toFixed(1)} kW)`;
+
+    const speedHeight = 180;
+    const sTop = 18, sBottom = 32;
+    const sPlotH = speedHeight - sTop - sBottom;
+    const ySpeed = kw => sTop + sPlotH - (kw / maxKw) * sPlotH;
+    const speedGrid = Array.from({ length: 4 }, (_, i) => {
+      const frac = i / 3;
+      const yPos = sTop + sPlotH - frac * sPlotH;
+      const kwLabel = `${number(maxKw * frac, 0)} kW`;
+      return `
+        <line x1="${left}" y1="${yPos}" x2="${width - right}" y2="${yPos}" stroke="#000" stroke-opacity="0.16" stroke-dasharray="4 4"/>
+        <text x="${left - 8}" y="${yPos + 4}" text-anchor="end">${kwLabel}</text>`;
+    }).join('');
+    const speedTicks = Array.from({ length: 5 }, (_, i) => {
+      const m = (maxMin * i) / 4;
+      return `<text x="${x(m)}" y="${speedHeight - 10}" text-anchor="middle">${formatDuration(m)}</text>`;
+    }).join('');
+    const speedPoly = points.map(p => `${x(p.minute).toFixed(1)},${ySpeed(p.powerKw).toFixed(1)}`).join(' ');
+    const speedArea = `${left},${sTop + sPlotH} ${speedPoly} ${x(points[points.length - 1].minute).toFixed(1)},${sTop + sPlotH}`;
+    const cySpeed = ySpeed(pt.powerKw);
+
+    $('speed-curve-subtitle').textContent = `${charger.name} · Peak ${Math.max(...points.map(p => p.powerKw)).toFixed(1)} kW → ${points[points.length - 1].powerKw.toFixed(1)} kW at ${$('targetSoc').value}%`;
+    $('speed-chart').innerHTML = `
+      <svg viewBox="0 0 ${width} ${speedHeight}" role="img" aria-label="Charging speed in kW over time">
+        ${speedGrid}
+        <polygon points="${speedArea}" fill="#d8f865" fill-opacity="0.55"/>
+        <polyline points="${speedPoly}" fill="none" stroke="#000" stroke-width="2.8" stroke-linejoin="round"/>
+        <line x1="${cx}" y1="${sTop}" x2="${cx}" y2="${sTop + sPlotH}" stroke="#000" stroke-width="2"/>
+        <circle cx="${cx}" cy="${cySpeed}" r="5.5" fill="#ffc900" stroke="#000" stroke-width="2"/>
+        ${speedTicks}
+      </svg>`;
   }
 
   function renderMilestones() {

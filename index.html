@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=4">
-  <script src="calculator.js?v=4" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <link rel="stylesheet" href="styles.css?v=5">
+  <script src="calculator.js?v=5" defer></script>
+  <script src="app.js?v=5" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -143,6 +143,13 @@
             </div>
           </div>
           <div id="curve-chart" class="chart"></div>
+          <div class="speed-curve-block">
+            <div class="section-title">
+              <div><h3>Charging speed over time</h3><p class="muted" id="speed-curve-subtitle">Power (kW) delivered across elapsed minutes</p></div>
+              <span class="chart-key key-power"><i></i> Speed (kW)</span>
+            </div>
+            <div id="speed-chart" class="chart"></div>
+          </div>
           <div class="scrubber">
             <div class="scrubber-top">
               <label for="time-scrub">Inspect at elapsed time:</label>
